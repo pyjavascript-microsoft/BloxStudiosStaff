@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Chat + Posts + DMs</title>
+  <meta charset="UTF-8" />
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f2f2;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+
+    .container {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      width: 90%;
+      max-width: 600px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.2);
+    }
+
+    h2 {
+      margin-top: 0;
+    }
+
+    textarea, select, input, button {
+      width: 100%;
+      margin: 10px 0;
+      padding: 8px;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+
+    .post, .reply, .dmMessage {
+      background: #f9f9f9;
+      padding: 10px;
+      margin: 10px 0;
+      border-radius: 6px;
+    }
+
+    .reply {
+      margin-left: 20px;
+      background: #e9e9e9;
+    }
+
+    .dmMessage.you {
+      background: #c7f0d4;
+    }
+
+    .dmMessage.them {
+      background: #d9e5f7;
+    }
+
+    #main { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="container" id="login">
+  <h2>Login</h2>
+  <select id="username">
+    <option value="">-- Select Username --</option>
+    <option value="user1">user1</option>
+    <option value="user2">user2</option>
+    <option value="user3">user3</option>
+    <option value="user4">user4</option>
+    <option value="user5">user5</option>
+    <option value="user6">user6</option>
+    <option value="user7">user7</option>
+    <option value="user8">user8</option>
+    <option value="user9">user9</option>
+    <option value="user10">user10</option>
+  </select>
+  <input type="password" id="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+</div>
+
+<div class="container" id="main">
+  <h2>Welcome, <span id="currentUser"></span></h2>
+
+  <h3>New Post</h3>
+  <textarea id="newPost" placeholder="Write something..."></textarea>
+  <button onclick="addPost()">Post</button>
+
+  <h3>Posts</h3>
+  <div id="postList"></div>
+
+  <h3>Direct Message</h3>
+  <select id="dmUser">
+    <option value="">-- Select User --</option>
+  </select>
+  <div id="dmMessages"></div>
+  <textarea id="dmInput" placeholder="Type a message..."></textarea>
+  <button onclick="sendDM()">Send DM</button>
+</div>
+
+<script>
+const BIN_ID = "68931a817b4b8670d8ae8573";
+const ACCESS_KEY = "68931ab3ae596e708fc2eaf0";
+let db = { posts: [], dms: [] };
+let currentUser = "";
+
+const USERS = {
+  user1: "pass1",
+  user2: "pass2",
+  user3: "pass3",
+  user4: "pass4",
+  user5: "pass5",
+  user6: "pass6",
+  user7: "pass7",
+  user8: "pass8",
+  user9: "pass9",
+  user10: "pass10"
+};
+
+async function loadData() {
+  const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, {
+    headers: { "X-Access-Key": ACCESS_KEY }
+  });
+  const json = await res.json();
+  db = json.record;
+  showPosts();
+  fillDMUsers();
+}
+
+function saveData() {
+  return fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Access-Key": ACCESS_KEY,
+      "X-Bin-Versioning": "false"
+    },
+    body: JSON.stringify(db)
+  });
+}
+
+function login() {
+  const user = document.getElementById("username").value;
+  const pass = document.getElementById("password").value;
+  if (!user || !pass) return alert("Fill both fields");
+  if (USERS[user] !== pass) return alert("Wrong password");
+  currentUser = user;
+  document.getElementById("currentUser").innerText = currentUser;
+  document.getElementById("login").style.display = "none";
+  document.getElementById("main").style.display = "block";
+  loadData();
+}
+
+function addPost() {
+  const text = document.getElementById("newPost").value.trim();
+  if (!text) return;
+  db.posts.push({ id: Date.now(), user: currentUser, text, replies: [] });
+  document.getElementById("newPost").value = "";
+  saveData().then(showPosts);
+}
+
+function showPosts() {
+  const container = document.getElementById("postList");
+  container.innerHTML = "";
+  db.posts.slice().reverse().forEach(post => {
+    const div = document.createElement("div");
+    div.className = "post";
+    div.innerHTML = `<b>${post.user}</b>: ${post.text}`;
+    post.replies.forEach(r => {
+      const reply = document.createElement("div");
+      reply.className = "reply";
+      reply.innerHTML = `<b>${r.user}</b>: ${r.text}`;
+      div.appendChild(reply);
+    });
+    const textarea = document.createElement("textarea");
+    textarea.placeholder = "Reply...";
+    const btn = document.createElement("button");
+    btn.textContent = "Reply";
+    btn.onclick = () => {
+      const text = textarea.value.trim();
+      if (!text) return;
+      post.replies.push({ user: currentUser, text });
+      saveData().then(showPosts);
+    };
+    div.appendChild(textarea);
+    div.appendChild(btn);
+    container.appendChild(div);
+  });
+}
+
+function fillDMUsers() {
+  const select = document.getElementById("dmUser");
+  select.innerHTML = '<option value="">-- Select User --</option>';
+  for (let u in USERS) {
+    if (u !== currentUser) {
+      const opt = document.createElement("option");
+      opt.value = u;
+      opt.text = u;
+      select.appendChild(opt);
+    }
+  }
+}
+
+function getDMThread(user1, user2) {
+  let thread = db.dms.find(d => d.users.includes(user1) && d.users.includes(user2));
+  if (!thread) {
+    thread = { users: [user1, user2], messages: [] };
+    db.dms.push(thread);
+  }
+  return thread;
+}
+
+function sendDM() {
+  const to = document.getElementById("dmUser").value;
+  const msg = document.getElementById("dmInput").value.trim();
+  if (!to || !msg) return;
+  const thread = getDMThread(currentUser, to);
+  thread.messages.push({ sender: currentUser, text: msg });
+  document.getElementById("dmInput").value = "";
+  saveData().then(() => showDM(to));
+}
+
+document.getElementById("dmUser").addEventListener("change", function () {
+  const user = this.value;
+  if (user) showDM(user);
+});
+
+function showDM(other) {
+  const box = document.getElementById("dmMessages");
+  box.innerHTML = "";
+  const thread = getDMThread(currentUser, other);
+  thread.messages.forEach(m => {
+    const div = document.createElement("div");
+    div.className = "dmMessage " + (m.sender === currentUser ? "you" : "them");
+    div.innerText = `${m.sender}: ${m.text}`;
+    box.appendChild(div);
+  });
+}
+</script>
+
+</body>
+</html>
